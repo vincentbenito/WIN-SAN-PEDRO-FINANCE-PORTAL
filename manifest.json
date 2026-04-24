@@ -1,0 +1,21 @@
+{
+  "name": "WIN San Pedro Treasury",
+  "short_name": "WIN Finance",
+  "description": "Financial management and ledger system for WIN San Pedro.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

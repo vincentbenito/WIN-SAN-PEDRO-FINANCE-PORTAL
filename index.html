@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <meta name="theme-color" content="#0ea5e9">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="WIN Finance">
+
+    <title>WIN San Pedro | Treasury v36.5</title>
+	
+	<link rel="manifest" href="manifest.json">
+    <script>
+        // Register the service worker for mobile installation
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW setup failed: ', err));
+            });
+        }
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
+    
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js"></script>
+
+    <style>
+        :root {
+            --win-blue: #0ea5e9; --win-blue-dark: #0284c7;
+            --win-accent: #e0f2fe; --bg: #f8fafc; --card: #ffffff;
+            --text: #0f172a; --text-light: #64748b;
+            --success: #10b981; --danger: #f43f5e; --radius: 24px;
+        }
+        [data-theme="dark"] { 
+            --bg: #020617; --card: #0f172a; 
+            --text: #f8fafc; --text-light: #94a3b8; 
+            --win-accent: #1e293b;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; scroll-behavior: smooth; }
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background: var(--bg); color: var(--text); 
+            margin: 0; padding-bottom: 90px; overflow-x: hidden; transition: background-color 0.4s ease, color 0.4s ease; 
+        }
+
+        /* GRID SYSTEM (Mobile to Ultrawide) */
+        .page { padding: 20px; max-width: 1400px; margin: 0 auto; display: none; }
+        .page:not(.hidden) { display: block; animation: pageSlide 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .responsive-grid { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+        .grid-col { flex: 1 1 350px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+        
+        /* MICRO ANIMATIONS & HOVER STATES */
+        .card, .stat-box, .item-row, .btn { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .card { background: var(--card); border-radius: var(--radius); padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02); margin: 0; }
+        .card:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0,0,0,0.06); border-color: rgba(14, 165, 233, 0.1); }
+        .stat-box { background: var(--bg); padding: 15px; border-radius: 18px; text-align: center; flex: 1; border: 1px solid rgba(0,0,0,0.02); position: relative; overflow: hidden; }
+        .stat-box:hover { transform: scale(1.03); z-index: 10; box-shadow: 0 10px 20px rgba(0,0,0,0.05); }
+        .item-row { display: flex; justify-content: space-between; align-items: center; padding: 16px; background: var(--bg); border-radius: 16px; margin-bottom: 10px; font-size: 0.9rem; border: 1px solid rgba(0,0,0,0.02); }
+        .item-row:hover { transform: translateX(4px); border-color: rgba(14, 165, 233, 0.3); background: var(--win-accent); }
+        
+        @keyframes pageSlide { from { opacity: 0; transform: translateY(25px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes fadeUp { from {opacity:0; transform:translateY(15px);} to {opacity:1; transform:translateY(0);} }
+        .fade-up { animation: fadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* DARK MODE VISIBILITY FIXES */
+        select option { background-color: var(--card) !important; color: var(--text) !important; }
+        ::placeholder { color: #94a3b8; opacity: 1; }
+        [data-theme="dark"] ::placeholder { color: #64748b; }
+
+        /* MODALS */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.7); z-index: 6000; display: none; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(10px); animation: fadeIn 0.3s; }
+        .modal-content { background: var(--card); border-radius: 28px; padding: 30px; width: 100%; max-width: 450px; max-height: 85vh; overflow-y: auto; box-shadow: 0 25px 50px rgba(0,0,0,0.5); color: var(--text); border: 1px solid rgba(255,255,255,0.05); animation: fadeUp 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+
+        #loginGate { position: fixed; inset: 0; background: #020617; z-index: 5000; display: flex; align-items: center; justify-content: center; padding: 20px; flex-direction: column; }
+        .login-card { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); padding: 40px; border-radius: 35px; width: 100%; max-width: 380px; text-align: center; box-shadow: 0 25px 50px rgba(0,0,0,0.5); }
+        .win-logo-svg { width: 110px; height: 110px; margin: 0 auto 15px; }
+
+        .balance-hero { background: linear-gradient(135deg, var(--win-blue), var(--win-blue-dark)); color: white; border-radius: 30px; padding: 35px 25px; text-align: center; position: relative; overflow: hidden; box-shadow: 0 20px 40px rgba(14, 165, 233, 0.2); }
+        .balance-hero::after { content: ''; position: absolute; top: -50%; right: -50%; width: 250px; height: 250px; background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%); border-radius: 50%; }
+
+        label { display: block; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: var(--text-light); margin: 0 0 8px 5px; }
+        input, select, textarea { width: 100%; padding: 16px; border-radius: 16px; border: 2px solid transparent; background: var(--win-accent); color: var(--text); font-family: inherit; font-size: 1rem; margin-bottom: 18px; transition: 0.3s; }
+        input:focus, select:focus { border-color: var(--win-blue); background: transparent; transform: scale(1.01); box-shadow: 0 10px 20px rgba(14, 165, 233, 0.1); }
+        
+        .btn { padding: 16px; border-radius: 16px; border: none; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; font-size: 1rem; }
+        .btn:hover { filter: brightness(1.1); transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+        .btn-win { background: linear-gradient(135deg, var(--win-blue), var(--win-blue-dark)); color: white; }
+        .btn-win:active { transform: scale(0.96); }
+        .btn-outline { background: transparent; border: 2px solid var(--win-blue); color: var(--win-blue); }
+        .btn-danger { background: rgba(244, 63, 94, 0.1); color: var(--danger); font-size: 0.75rem; padding: 6px 12px; border-radius: 10px; font-weight: 700; }
+        .btn-restore { background: rgba(16, 185, 129, 0.1); color: var(--success); font-size: 0.75rem; padding: 8px 12px; border-radius: 10px; font-weight: 800; }
+
+        .progress-container { width: 100%; background: var(--win-accent); border-radius: 10px; height: 12px; margin-top: 8px; overflow: hidden; }
+        .progress-bar { height: 100%; background: var(--win-blue); transition: width 1s cubic-bezier(0.16, 1, 0.3, 1); }
+        .badge { padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+        .badge-success { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+        .trash-badge { background: var(--win-accent); color: var(--win-blue); padding: 4px 8px; border-radius: 8px; font-size: 0.65rem; font-weight: 800; text-transform: uppercase; }
+
+        /* ICONS & NAV */
+        .lucide { width: 20px; height: 20px; }
+        nav { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); width: 92%; max-width: 500px; background: rgba(255,255,255,0.85); backdrop-filter: blur(16px); border-radius: 30px; height: 75px; display: flex; justify-content: space-around; align-items: center; box-shadow: 0 20px 40px rgba(0,0,0,0.1); z-index: 1000; border: 1px solid rgba(255,255,255,0.2); }
+        [data-theme="dark"] nav { background: rgba(15, 23, 42, 0.85); border-color: rgba(255,255,255,0.1); }
+        .nav-item { flex: 1; text-align: center; color: var(--text-light); cursor: pointer; font-size: 0.65rem; font-weight: 800; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .nav-item.active { color: var(--win-blue); transform: translateY(-6px); }
+        .nav-item:active { transform: scale(0.9); }
+        
+        .hidden { display: none !important; }
+        body:not(.is-admin) .admin-only { display: none !important; }
+        .clickable-data { cursor: pointer; transition: 0.2s; }
+        .clickable-data:hover { opacity: 0.7; transform: scale(1.02); }
+
+        #sidebar { position: fixed; left: -100%; top: 0; width: 80%; max-width: 320px; height: 100%; background: var(--card); z-index: 3000; transition: 0.4s cubic-bezier(0.16, 1, 0.3, 1); padding: 40px 20px; box-shadow: 20px 0 50px rgba(0,0,0,0.1); overflow-y: auto; }
+        #sidebar.open { left: 0; }
+        .overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.5); backdrop-filter: blur(4px); z-index: 2500; display: none; }
+        .menu-item { padding: 15px; border-radius: 16px; margin-bottom: 5px; cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 12px; color: var(--text-light); transition: 0.3s; }
+        .menu-item:hover { background: var(--bg); color: var(--win-blue); transform: translateX(5px); }
+
+        .stat-val { font-size: 1.3rem; font-weight: 900; margin-top: 5px; color: var(--text); }
+        .scroll-area { max-height: 350px; overflow-y: auto; padding-right: 5px; }
+        
+        .denom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px; }
+        .denom-item { display: flex; align-items: center; background: var(--win-accent); border-radius: 14px; padding: 10px 14px; transition: 0.3s; }
+        .denom-item:focus-within { background: var(--win-blue); color: white; }
+        .denom-item:focus-within label { color: white; }
+        .denom-item label { margin:0; flex: 1; font-size: 0.85rem; font-weight: 800; color: var(--win-blue); transition: 0.3s; }
+        .denom-item input { width: 70px; margin:0; padding: 8px; border-radius: 10px; text-align: center; background: var(--card); border: 1px solid rgba(0,0,0,0.1); color: var(--text); }
+        
+        .search-bar-container { position: relative; margin-bottom: 15px; }
+        .search-bar-container input { padding-left: 40px; margin-bottom: 0; }
+        .search-bar-container::before { content: ''; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%2364748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>'); }
+    </style>
+</head>
+<body data-theme="light">
+
+    <div id="loginGate">
+        <div class="login-card">
+            <div class="win-logo-svg"><svg viewBox="0 0 200 200" width="100%" height="100%"><circle cx="100" cy="100" r="95" fill="#0ea5e9" /><path d="M120 20 L120 180 M60 70 L170 70" stroke="#ffffff" stroke-width="12" fill="none" transform="rotate(10 100 100)"/><text x="100" y="140" font-family="'Plus Jakarta Sans', sans-serif" font-weight="900" font-size="70" fill="#ffffff" text-anchor="middle" letter-spacing="-3">WIN</text></svg></div>
+            <h2 style="color:white; margin: 0 0 5px 0; letter-spacing: -1px; font-weight: 900; font-size: 2rem;">WIN Finance</h2>
+            <p style="color:#94a3b8; font-size: 0.85rem; margin-bottom: 20px;">Treasury Pro v36.5</p>
+            
+            <input type="text" id="userInput" placeholder="Username" style="background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1); color:white; text-align:center;">
+            <input type="password" id="passInput" placeholder="Password" style="background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1); color:white; text-align:center; font-size:1.2rem; letter-spacing:4px;">
+            
+            <button class="btn btn-win" onclick="verifyLogin()"><i data-lucide="shield"></i> Secure Login</button>
+            <p id="loginError" style="color:var(--danger); font-size:0.8rem; margin-top:15px; font-weight: 700;"></p>
+            
+            <hr style="border-color: rgba(255,255,255,0.1); margin: 25px 0 15px 0;">
+            <button class="btn btn-outline" style="border-color: #10b981; color: #10b981; font-size: 0.8rem;" onclick="connectNewDevice()">
+                <i data-lucide="cloud-download"></i> Connect New Device (Cloud Sync)
+            </button>
+        </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; padding: 25px 25px; max-width:1400px; margin:0 auto;">
+        <div onclick="toggleMenu()" style="cursor:pointer; color:var(--text); transition: 0.2s;"><i data-lucide="menu" style="width:28px; height:28px;"></i></div>
+        <div style="font-weight:900; color:var(--text); font-size: 1.1rem; letter-spacing: -0.5px; display:flex; gap:10px; align-items:center;">
+            <div style="width: 28px; height: 28px;">
+                <svg viewBox="0 0 200 200" width="100%" height="100%"><circle cx="100" cy="100" r="95" fill="#0ea5e9" /><path d="M120 20 L120 180 M60 70 L170 70" stroke="#ffffff" stroke-width="12" fill="none" transform="rotate(10 100 100)"/><text x="100" y="140" font-family="'Plus Jakarta Sans', sans-serif" font-weight="900" font-size="70" fill="#ffffff" text-anchor="middle" letter-spacing="-3">W</text></svg>
+            </div>
+            WIN SAN PEDRO
+        </div>
+        <div onclick="logoutUser()" style="cursor:pointer; color:var(--danger);" title="Switch User / Logout"><i data-lucide="log-out" style="width:24px; height:24px;"></i></div>
+    </div>
+
+    <div class="overlay" id="overlay" onclick="toggleMenu()"></div>
+    <div id="sidebar">
+        <h2 style="margin-top:0; color:var(--win-blue); font-weight: 900;">WIN Reports</h2>
+        <div class="menu-item" onclick="openDetailedReport()"><i data-lucide="clipboard-list"></i> Detailed Master Report</div>
+        <hr style="border:none; border-top: 1px solid rgba(0,0,0,0.05); margin: 15px 0;">
+        <div class="menu-item" onclick="openRep('tithe')"><i data-lucide="file-text"></i> Filter Tithe Summary</div>
+        <div class="menu-item" onclick="openRep('income')"><i data-lucide="trending-up"></i> Filter Income Categories</div>
+        <div class="menu-item" onclick="openRep('expense')"><i data-lucide="trending-down"></i> Filter Expense Categories</div>
+        <hr style="border:none; border-top: 1px solid rgba(0,0,0,0.05); margin: 15px 0;">
+        <label>Activities/Projects Breakdown</label>
+        <div id="projectReports" class="scroll-area" style="max-height: 150px;"></div>
+        <hr style="border:none; border-top: 1px solid rgba(0,0,0,0.05); margin: 20px 0;">
+        <div class="menu-item admin-only" onclick="showTab('fundsPage'); toggleMenu();"><i data-lucide="briefcase"></i> Manage Funds / Petty Cash</div>
+        <div class="menu-item admin-only" onclick="showTab('auditPage'); toggleMenu();"><i data-lucide="lock"></i> System Audit Log</div>
+        <div class="menu-item" onclick="document.getElementById('changelogModal').style.display='flex'; toggleMenu();"><i data-lucide="sparkles"></i> What's New (v36.5)</div>
+        <div class="menu-item" onclick="toggleTheme()"><i data-lucide="moon"></i> Switch Theme</div>
+        <div class="menu-item admin-only" onclick="downloadBackup()"><i data-lucide="save"></i> Download Backup</div>
+    </div>
+
+    <div id="drillDownModal" class="modal-overlay">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
+                <h2 id="drillDownTitle" style="margin:0; color:var(--win-blue); font-weight:900;">Data Details</h2>
+                <button onclick="document.getElementById('drillDownModal').style.display='none'" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <div id="drillDownContent" class="scroll-area fade-up"></div>
+        </div>
+    </div>
+
+    <div id="restoreModal" class="modal-overlay">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+                <h2 style="margin:0; font-weight: 900; color: var(--text); display:flex; align-items:center; gap:8px;"><i data-lucide="refresh-cw"></i> Restore Center</h2>
+                <button onclick="document.getElementById('restoreModal').style.display='none'" style="background:none; border:none; color:var(--text-light); cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <p style="font-size:0.8rem; color:var(--text-light); margin-top:-10px; margin-bottom: 20px;">Review and retrieve deleted data.</p>
+            <div id="restoreList" class="scroll-area"></div>
+        </div>
+    </div>
+
+    <div id="memberModal" class="modal-overlay">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+                <h2 id="mProfileName" style="margin:0; color:var(--win-blue)">Member Name</h2>
+                <button onclick="document.getElementById('memberModal').style.display='none'" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <div style="display:flex; gap:10px; margin-bottom:20px;">
+                <div class="stat-box"><small style="color:var(--text-light); font-weight:700;">YEAR-TO-DATE</small><div id="mProfileYTD" class="stat-val" style="color:var(--success);">₱0</div></div>
+                <div class="stat-box"><small style="color:var(--text-light); font-weight:700;">ALL TIME</small><div id="mProfileTotal" class="stat-val" style="color:var(--win-blue);">₱0</div></div>
+            </div>
+            <h3 style="font-size:1rem; margin-bottom:10px;">Recent Contributions</h3>
+            <div id="mProfileRecent" class="scroll-area" style="max-height: 250px;"></div>
+        </div>
+    </div>
+
+    <div id="txModal" class="modal-overlay">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
+                <h2 style="margin:0; color:var(--win-blue)">Transaction Details</h2>
+                <button onclick="document.getElementById('txModal').style.display='none'" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <div id="txDetailContent" style="font-size:0.9rem; line-height:1.6;"></div>
+        </div>
+    </div>
+
+    <div id="changelogModal" class="modal-overlay">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
+                <h2 style="margin:0; color:var(--win-blue)">System Changelog</h2>
+                <button onclick="document.getElementById('changelogModal').style.display='none'" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <div class="scroll-area" style="max-height: 400px; font-size:0.85rem;">
+                <strong style="color:var(--win-blue);">v36.5 (Master Update)</strong>
+                <ul style="padding-left: 20px; color:var(--text-light); margin-bottom:15px; line-height:1.6;">
+                    <li><strong>Ultrawide Responsive Layout:</strong> Dashboard now scales perfectly to large monitors using CSS Grid.</li>
+                    <li><strong>Interactive Drill-Downs:</strong> Click any chart, graph, or stat-box to instantly view the detailed ledger transactions driving those numbers.</li>
+                    <li><strong>Celebration Engine:</strong> Confetti physics triggered when an activity hits 100% of its funding goal.</li>
+                    <li><strong>Lottie Empty States:</strong> Beautiful animations replace blank screens when there's no data.</li>
+                    <li><strong>Lucide Iconography:</strong> Replaced mismatched emojis with a unified, professional SVG icon set.</li>
+                    <li><strong>Micro-Animations:</strong> Smooth hover states, depth shadows, and <code>cubic-bezier</code> page transitions.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div id="denomModal" class="modal-overlay">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
+                <h2 style="margin:0; font-weight: 900; color: var(--text); display:flex; align-items:center; gap:8px;"><i data-lucide="calculator"></i> Cash Breakdown</h2>
+                <button onclick="document.getElementById('denomModal').style.display='none'" style="background:none; border:none; color:var(--text-light); cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <p style="font-size:0.75rem; color:var(--text-light); margin-top:-10px;">Enter the quantity of each bill/coin.</p>
+            <div class="denom-grid">
+                <div class="denom-item"><label>₱1,000 x</label><input type="number" id="d1000" min="0" oninput="calcDenom()"></div>
+                <div class="denom-item"><label>₱500 x</label><input type="number" id="d500" min="0" oninput="calcDenom()"></div>
+                <div class="denom-item"><label>₱200 x</label><input type="number" id="d200" min="0" oninput="calcDenom()"></div>
+                <div class="denom-item"><label>₱100 x</label><input type="number" id="d100" min="0" oninput="calcDenom()"></div>
+                <div class="denom-item"><label>₱50 x</label><input type="number" id="d50" min="0" oninput="calcDenom()"></div>
+                <div class="denom-item"><label>₱20 x</label><input type="number" id="d20" min="0" oninput="calcDenom()"></div>
+            </div>
+            <div class="denom-item" style="margin-bottom:20px; width:50%;"><label>Coins ₱</label><input type="number" id="dCoins" min="0" step="0.25" oninput="calcDenom()"></div>
+            <div style="text-align:center; margin-bottom:15px;">
+                <small style="color:var(--text-light); font-weight:bold;">TOTAL AMOUNT</small>
+                <div id="denomTotalDisplay" style="font-size:2rem; font-weight:900; color:var(--success);">₱0.00</div>
+            </div>
+            <button class="btn btn-win" onclick="applyDenom()"><i data-lucide="check"></i> Apply to Transaction</button>
+        </div>
+    </div>
+
+    <div id="overview" class="page">
+        <div id="sundayReminder"></div>
+        
+        <div class="responsive-grid">
+            <div class="grid-col">
+                <div class="balance-hero">
+                    <small>Total Available Funds</small>
+                    <h1 id="total-bal" style="margin:10px 0 0; font-size:2.8rem; font-weight: 900; letter-spacing: -1px;">₱0.00</h1>
+                    <div id="fundBreakdown" style="margin-top:15px; text-align:left; opacity:0.9;"></div>
+                    <div id="roleBadge" style="margin-top: 15px; display:inline-block; background:rgba(255,255,255,0.2); padding: 4px 12px; border-radius: 20px; font-size:0.7rem;"></div>
+                    <button id="syncStatusBtn" class="btn btn-outline" style="background:rgba(255,255,255,0.9); color:var(--win-blue); font-size:0.8rem; padding:8px 15px; margin-top:15px; border-radius:30px; display:inline-flex; border:none;" onclick="syncFromCloud(false)">
+                        <i data-lucide="cloud-download"></i> Pull latest data from Cloud
+                    </button>
+                    <p id="cloudUploadStatus" style="font-size:0.7rem; color:var(--win-accent); margin-top:8px; display:none;"><i data-lucide="loader" class="lucide-spin"></i> Syncing settings to cloud...</p>
+                    <div id="lastSyncDisplay" style="font-size:0.65rem; color:var(--win-accent); margin-top:5px; opacity:0.9;">Not synced yet</div>
+                </div>
+
+                <div class="card" style="border:none;">
+                    <h3 style="margin:0 0 15px 0; font-size:0.9rem; text-align:center; color:var(--text-light); font-weight: 800;">THIS MONTH SO FAR</h3>
+                    <div style="display:flex; justify-content:space-between; gap:10px;">
+                        <div class="stat-box clickable-data" style="border-left: 4px solid var(--success);" onclick="openStatDrillDown('Income')">
+                            <small style="font-weight: 800;">INCOME</small><div id="tm-inc" class="stat-val" style="color:var(--success)">₱0</div>
+                        </div>
+                        <div class="stat-box clickable-data" style="border-left: 4px solid var(--danger);" onclick="openStatDrillDown('Expense')">
+                            <small style="font-weight: 800;">EXPENSE</small><div id="tm-exp" class="stat-val" style="color:var(--danger)">₱0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div class="card clickable-data" style="flex:1; min-width:150px; padding:18px; border:none;" onclick="openStatDrillDown('Expense')">
+                        <h4 style="margin:0 0 10px 0; font-size:0.8rem; color:var(--danger); display:flex; align-items:center; gap:6px;"><i data-lucide="trending-down"></i> Top 5 Expenses</h4>
+                        <div id="top5ExpContainer" style="font-size:0.8rem; color:var(--text);"></div>
+                    </div>
+                    <div class="card clickable-data" style="flex:1; min-width:150px; padding:18px; border:none;" onclick="openStatDrillDown('Income')">
+                        <h4 style="margin:0 0 10px 0; font-size:0.8rem; color:var(--success); display:flex; align-items:center; gap:6px;"><i data-lucide="trending-up"></i> Top 5 Income</h4>
+                        <div id="top5IncContainer" style="font-size:0.8rem; color:var(--text);"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-col">
+                <div class="card">
+                    <label>Filter Graphs & Export</label>
+                    <input type="text" id="ovRange" placeholder="Select Dates">
+                    <div style="display:flex; justify-content:space-between; margin-top:15px; padding-bottom:15px; border-bottom: 2px solid var(--bg);">
+                        <div class="clickable-data" onclick="openChartDrillDown('Income')"><small>Total Income</small><div id="ov-inc" style="color:var(--success); font-weight:800; font-size:1.1rem;">₱0</div></div>
+                        <div class="clickable-data" onclick="openChartDrillDown('Expense')"><small>Total Expenses</small><div id="ov-exp" style="color:var(--danger); font-weight:800; font-size:1.1rem;">₱0</div></div>
+                    </div>
+                    <div style="margin-top: 15px; cursor:pointer;" title="Click chart segments for details"><canvas id="ovChart"></canvas></div>
+                    
+                    <div style="background:var(--bg); padding:15px; border-radius:20px; margin-top:25px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                            <strong style="color:var(--win-blue); font-size:0.9rem;">Category Breakdown</strong>
+                            <select id="pieSelector" onchange="renderPieChart()" style="width:auto; padding:8px 12px; margin:0; font-size:0.8rem; border-radius:12px;"><option value="Income">Income</option><option value="Expense">Expense</option></select>
+                        </div>
+                        <div style="min-height:220px; position:relative; cursor:pointer;" title="Click chart segments for details"><canvas id="catPieChart"></canvas></div>
+                    </div>
+                    <button class="btn btn-outline" style="margin-top: 20px;" onclick="exportFullOverviewExcel()"><i data-lucide="download"></i> Download Full Report</button>
+                </div>
+                
+                <div class="card" id="budgetsCard" style="display:none;"><h3 style="margin-top:0; margin-bottom:15px; color:var(--win-blue); display:flex; align-items:center; gap:6px;"><i data-lucide="stop-circle"></i> Expense Budgets</h3><div id="budgetsContainer"></div></div>
+                <div class="card" id="goalsCard" style="display:none;"><h3 style="margin-top:0; margin-bottom:15px; color:var(--win-blue); display:flex; align-items:center; gap:6px;"><i data-lucide="target"></i> Target Projections</h3><div id="goalsContainer"></div></div>
+                <div class="card" style="min-height:280px;"><h3 style="margin-top:0; text-align:center; font-size:0.9rem; color:var(--text-light)">Year-to-Date Trends</h3><canvas id="trendChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="entry" class="page hidden admin-only">
+        <h2 style="font-weight: 900;">Record Transaction</h2>
+        <div class="card">
+            <label>Type</label>
+            <select id="eType" onchange="initEntry()"><option value="Income">Income (+)</option><option value="Expense">Expense (-)</option></select>
+            <label>Category</label>
+            <select id="eCat" onchange="checkSpecialInput()"></select>
+            <div id="memDiv" class="hidden"><label>Member</label><select id="eMember"></select></div>
+            <div id="projDiv" class="hidden"><label>Project / Activity</label><select id="eProject"></select></div>
+
+            <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px;">
+                <div style="flex:1;"><label>Amount (₱)</label><input type="number" id="eAmount" placeholder="0.00" style="margin-bottom:0;"></div>
+                <button type="button" class="btn btn-outline" style="width:auto; padding:16px; margin-bottom:18px; border-radius: 16px;" onclick="document.getElementById('denomModal').style.display='flex'" title="Cash Breakdown"><i data-lucide="calculator"></i></button>
+            </div>
+            
+            <label style="margin-top:15px;">Date</label><input type="date" id="eDate">
+            <label>Reference Tag (Cheque/Trace #)</label><input type="text" id="eTag" placeholder="Optional...">
+            <label>Notes</label><textarea id="eNote" placeholder="Additional details..." rows="2"></textarea>
+            
+            <button class="btn btn-win" id="submitEntryBtn" onclick="submitEntry()"><i data-lucide="save"></i> Save to Ledger</button>
+            <p id="syncPushStatus" style="font-size:0.75rem; color:var(--success); text-align:center; display:none; margin-top:10px;"><i data-lucide="cloud"></i> Synced to Google Sheets</p>
+        </div>
+    </div>
+
+    <div id="fundsPage" class="page hidden admin-only">
+        <h2 style="font-weight: 900;">Manage Funds</h2>
+        <div class="responsive-grid">
+            <div class="grid-col">
+                <div class="card">
+                    <h3 style="color:var(--win-blue); margin-top: 0; display:flex; align-items:center; gap:8px;"><i data-lucide="clipboard-list"></i> Fund Ledger Trackers</h3>
+                    <p style="font-size:0.75rem; color:var(--text-light); margin-top:-5px;">Select a fund to view its exact balance and recent history.</p>
+                    <select id="trackerFundSel" onchange="renderFundTracker()"></select>
+                    <div style="background:var(--bg); padding:20px; border-radius:20px; margin-top:10px;">
+                        <div style="font-size:0.8rem; color:var(--text-light); font-weight:bold;">CURRENT BALANCE</div>
+                        <div id="trackerFundBal" style="font-size:2rem; font-weight:900; color:var(--win-blue); margin-bottom:15px; letter-spacing: -1px;">₱0.00</div>
+                        <div style="font-size:0.8rem; font-weight:bold; border-bottom:1px solid rgba(0,0,0,0.05); padding-bottom:8px; margin-bottom:10px;">Recent Activity</div>
+                        <div id="trackerFundHistory" class="scroll-area" style="max-height:150px; font-size:0.85rem;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="grid-col">
+                <div class="card">
+                    <h3 style="color:var(--win-blue); margin-top: 0; display:flex; align-items:center; gap:8px;"><i data-lucide="repeat"></i> Transfer Money</h3>
+                    <p style="font-size:0.75rem; color:var(--text-light); margin-top:-5px;">Move balances between custom accounts.</p>
+                    <label>Transfer From</label><select id="transferFundSource"></select>
+                    <label>Transfer To</label><select id="transferFundDest"></select>
+                    <label>Amount (₱)</label><input type="number" id="transferAmount" placeholder="0.00">
+                    <button class="btn btn-win" onclick="transferFund()"><i data-lucide="check"></i> Confirm Transfer</button>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top: 0;">Create New Fund Category</h3>
+                    <div style="display:flex; gap:10px; margin-bottom:15px;">
+                        <input type="text" id="newFundName" placeholder="New Fund Name" style="margin:0">
+                        <button class="btn btn-win" style="width:auto; padding:0 24px;" onclick="addFund()">Add</button>
+                    </div>
+                    <div id="fundList" class="scroll-area" style="max-height:150px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="auditPage" class="page hidden admin-only">
+        <h2 style="font-weight: 900;">System Audit Log</h2>
+        <div class="card">
+            <p style="font-size:0.75rem; color:var(--text-light); margin-top:-5px;">Security tracker for all adds, edits, and deletions.</p>
+            <label>Filter by Month</label><input type="month" id="auditMonthFilter" onchange="renderAuditLog()">
+            <hr style="border:none; border-top: 1px solid rgba(0,0,0,0.05); margin: 15px 0;">
+            <div id="auditLogContainer" class="scroll-area" style="max-height:600px; font-size:0.8rem;"></div>
+        </div>
+    </div>
+
+    <div id="projectsPage" class="page hidden">
+        <h2 style="font-weight: 900;">Church Activities & Goals</h2>
+        <div class="card admin-only">
+            <label>Register Main Activity/Project</label><input type="text" id="pName" placeholder="Activity Name">
+            <label>Target Fundraising Goal (Optional)</label><input type="number" id="pTarget" placeholder="e.g. 50000">
+            <button class="btn btn-win" onclick="addProject()"><i data-lucide="plus-circle"></i> Register Project</button>
+        </div>
+        <div class="responsive-grid" id="projectList"></div>
+    </div>
+
+    <div id="membersPage" class="page hidden">
+        <h2 style="font-weight: 900;">Members Management</h2>
+        <div class="responsive-grid">
+            <div class="grid-col admin-only">
+                <div class="card">
+                    <label>Add New Member</label>
+                    <div style="display:flex; gap:10px;">
+                        <input type="text" id="mName" placeholder="Full name" style="margin:0">
+                        <button class="btn btn-win" style="width:auto; padding:0 24px;" onclick="addMember()">Add</button>
+                    </div>
+                </div>
+            </div>
+            <div class="grid-col">
+                <div class="card">
+                    <h3 style="margin-top:0">Members Directory</h3>
+                    <p style="font-size:0.75rem; color:var(--text-light); margin-top:-10px;">Click a member to view their contribution history and generate receipts.</p>
+                    <div id="memberList"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="detailedReportPage" class="page hidden">
+        <h2 style="color:var(--win-blue); font-weight: 900;">Detailed Master Report</h2>
+        <p style="color:var(--text-light); font-size:0.8rem; margin-top:-10px; margin-bottom:20px;">Performance & Snapshot Analytics</p>
+        <div class="responsive-grid">
+            <div class="grid-col">
+                <div class="card">
+                    <h3 style="margin-top:0; color:var(--win-blue)">Individual Fund Performance</h3>
+                    <p style="font-size:0.75rem; color:var(--text-light); margin-top:-5px;">Net balance per fund (Income minus Expenses).</p>
+                    <div id="detailedFundReportsContainer"></div>
+                </div>
+            </div>
+            <div class="grid-col">
+                <div class="card">
+                    <h3 style="margin-top:0; color:var(--win-blue)">Global Month over Month</h3>
+                    <div style="display:flex; justify-content:space-between; text-align:center; gap:10px; margin-bottom:15px;">
+                        <div class="stat-box"><small>LAST MONTH INC.</small><div id="dr-lm-inc" class="stat-val" style="color:var(--text)">₱0</div></div>
+                        <div class="stat-box" style="border-left: 4px solid var(--success);"><small>THIS MONTH INC.</small><div id="dr-tm-inc" class="stat-val" style="color:var(--success)">₱0</div></div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; text-align:center; gap:10px;">
+                        <div class="stat-box"><small>LAST MONTH EXP.</small><div id="dr-lm-exp" class="stat-val" style="color:var(--text)">₱0</div></div>
+                        <div class="stat-box" style="border-left: 4px solid var(--danger);"><small>THIS MONTH EXP.</small><div id="dr-tm-exp" class="stat-val" style="color:var(--danger)">₱0</div></div>
+                    </div>
+                </div>
+                <div class="card"><h3 style="margin-top:0; color:var(--win-blue)">Current Month: Global Weekly Snapshot</h3><p style="font-size:0.75rem; color:var(--text-light); margin-top:-5px;">Breakdown of all Income vs Expenses by week.</p><div id="weeklySnapshotContainer"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="reports" class="page hidden">
+        <h2 id="repTitle" style="font-weight: 900;">Filtered Report</h2>
+        <div class="card">
+            <div id="repMemDiv" class="hidden"><label>Member</label><select id="rMember" onchange="runRep()"></select></div>
+            <div id="repCatDiv" class="hidden"><label>Category</label><select id="rCat" onchange="runRep()"></select></div>
+            <div id="repProjectDiv" class="hidden"><label>Project Breakdown</label><select id="rProjectSel"></select><select id="rProjectCatSel" onchange="generateProjectBreakdownReport()"></select></div>
+            <label>Dates</label><input type="text" id="rRange" placeholder="Select Dates">
+            <button class="btn btn-win" style="margin-top:10px;" onclick="exportExcel()"><i data-lucide="download"></i> Export to Excel</button>
+        </div>
+        <div id="repOutput" class="scroll-area"></div>
+    </div>
+
+    <div id="settings" class="page hidden admin-only">
+        <h2 style="font-weight: 900;">System Admin</h2>
+        <div class="responsive-grid">
+            <div class="grid-col">
+                <div class="card" style="background: linear-gradient(to right, rgba(16, 185, 129, 0.05), rgba(14, 165, 233, 0.05)); border: 1px solid rgba(14, 165, 233, 0.1);">
+                    <h3 style="margin-top: 0; display: flex; align-items: center; gap: 8px;"><i data-lucide="refresh-cw"></i> Restore Center</h3>
+                    <p style="font-size: 0.8rem; color: var(--text-light); margin-bottom: 15px;">Review and retrieve accidentally deleted data.</p>
+                    <button class="btn btn-win" style="background: var(--text); box-shadow: none;" onclick="openRestoreCenter()">Open Restore Center</button>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0; display:flex; align-items:center; gap:8px;"><i data-lucide="cloud"></i> Cloud Backend Link</h3>
+                    <label>Google Apps Script Web App URL</label><input type="url" id="webhookUrl" placeholder="https://script.google.com/macros/s/...">
+                    <button class="btn btn-success" style="background:var(--success); color:white;" onclick="saveWebhook()"><i data-lucide="link"></i> Save Connection</button>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0; display:flex; align-items:center; gap:8px;"><i data-lucide="users"></i> Settings Sync</h3>
+                    <p style="font-size:0.75rem; color:var(--text-light); margin-top:-5px;">Force push master settings across all devices.</p>
+                    <button class="btn btn-outline" style="border:none; background: var(--bg);" onclick="forcePushSystem()"><i data-lucide="upload-cloud"></i> Force Push Settings to Cloud</button>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0;">👥 User Accounts</h3>
+                    <label>Role</label><select id="newRole"><option value="viewer">Viewer (Read-Only)</option><option value="admin">Admin (Full Access)</option></select>
+                    <label>New Username</label><input type="text" id="newUsername" placeholder="e.g. pastor1">
+                    <label>New Password</label><input type="password" id="newPassword" placeholder="Minimum 4 characters">
+                    <button class="btn btn-win" onclick="createUserAccount()"><i data-lucide="user-plus"></i> Create Account</button>
+                    <hr style="border:none; border-top: 1px solid rgba(0,0,0,0.05); margin: 20px 0;">
+                    <label>Active Accounts</label><div id="accountList" class="scroll-area" style="max-height:150px;"></div>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0;">Data Management (Local Backup)</h3>
+                    <button class="btn btn-outline" onclick="downloadBackup(false)" style="margin-bottom:10px;"><i data-lucide="save"></i> Download JSON Backup</button>
+                    <label class="btn btn-danger" style="cursor:pointer; display:flex; justify-content:center; align-items:center; padding:16px;">
+                        <i data-lucide="folder-open" style="margin-right:8px;"></i> Restore Local Backup
+                        <input type="file" accept=".json" onchange="restoreBackup(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+            
+            <div class="grid-col">
+                <div class="card">
+                    <h3 style="margin-top:0;">Manage Categories & Budgets</h3>
+                    <select id="catMode" onchange="renderCats()"><option value="Income">Income</option><option value="Expense">Expense</option></select>
+                    <div style="display:flex; gap:10px; margin-bottom:15px;">
+                        <input type="text" id="newCatName" placeholder="New Cat" style="margin:0">
+                        <button class="btn btn-win" style="width:auto; padding:0 24px;" onclick="addCat()">Add</button>
+                    </div>
+                    <div id="catList" class="scroll-area"></div>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0;">Financial Ledger History</h3>
+                    <div class="search-bar-container"><input type="text" id="ledgerSearch" placeholder="Search records..." oninput="renderHistoryLedger()"></div>
+                    <div id="historyLedger" class="scroll-area" style="max-height: 500px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <nav>
+        <div class="nav-item active" onclick="showTab('overview')"><i data-lucide="layout-dashboard"></i>Home</div>
+        <div class="nav-item admin-only" id="navEntry" onclick="showTab('entry')"><i data-lucide="plus-circle"></i>Entry</div>
+        <div class="nav-item" onclick="showTab('projectsPage')"><i data-lucide="target"></i>Activities</div>
+        <div class="nav-item" onclick="showTab('membersPage')"><i data-lucide="users"></i>Members</div>
+        <div class="nav-item admin-only" id="navAdmin" onclick="showTab('settings')"><i data-lucide="settings"></i>Admin</div>
+    </nav>
+
+    <script>
+        // --- DATA STATE V36 (Strictly Preserved) ---
+        let db = JSON.parse(localStorage.getItem('win_v36')) || JSON.parse(localStorage.getItem('win_v35')) || {
+            webhookUrl: "", lastBackupDate: "", lastSync: null, records: [], members: [], projects: [], accounts: [], budgets: {},
+            funds: ['General Fund', 'Petty Cash'], cats: { Income: ['Offering', 'Gift'], Expense: ['Electric', 'Rent'] },
+            audit: [], lastAutoBackup: null, trash: [] 
+        };
+        db.budgets = db.budgets || {}; db.trash = db.trash || []; db.audit = db.audit || [];
+        db.funds = db.funds && db.funds.length > 0 ? db.funds : ['General Fund', 'Petty Cash'];
+        if(!db.funds.includes('Petty Cash')) db.funds.push('Petty Cash');
+        if(!db.accounts || db.accounts.length === 0) { db.accounts = [{ username: 'admin', password: '1234', role: 'admin' }]; }
+        
+        const save = () => localStorage.setItem('win_v36', JSON.stringify(db));
+        const fDate = (dString) => dString ? dString.toString().split('T')[0] : '';
+        
+        // UI Helpers
+        function refreshIcons() { setTimeout(() => { lucide.createIcons(); }, 10); }
+        const lottieEmptyState = `<div class="fade-up" style="text-align:center; padding:30px; opacity:0.8;"><lottie-player src="https://assets8.lottiefiles.com/packages/lf20_0s6tfbuc.json" background="transparent" speed="1" style="width: 150px; height: 150px; margin: 0 auto;" loop autoplay></lottie-player><div style="font-size:0.9rem; font-weight:700; color:var(--text-light); margin-top:5px;">Nothing here yet</div></div>`;
+
+        function logAction(action, details) {
+            const entry = { id: Date.now(), date: new Date().toISOString(), action, details, user: currentUser || 'System' };
+            db.audit.unshift(entry); if(db.audit.length > 500) db.audit = db.audit.slice(0, 500); save();
+        }
+
+        let activeRep = 'tithe'; let ovChart = null; let trendChart = null; let catPieChart = null; 
+        let currentIncCats = {}; let currentExpCats = {}; let currentRole = null; let currentUser = null; 
+
+        const ovP = flatpickr("#ovRange", { mode: "range", dateFormat: "Y-m-d", defaultDate: [new Date().setDate(new Date().getDate()-30), new Date()], onChange: refreshOv });
+        const rP = flatpickr("#rRange", { mode: "range", dateFormat: "Y-m-d", onChange: handleRepChange });
+        
+        // Execute initial icons
+        refreshIcons();
+
+        // --- AUTH & SYNC (Preserved Exactly) ---
+        function verifyLogin() {
+            const user = document.getElementById('userInput').value.trim().toLowerCase(); const pass = document.getElementById('passInput').value.trim();
+            const account = db.accounts.find(a => a.username.toLowerCase() === user && a.password === pass);
+            if(account) { currentRole = account.role; currentUser = account.username; unlockSystem(currentRole === 'admin'); } 
+            else { document.getElementById('loginError').innerText = "Incorrect Username or Password."; }
+        }
+        function logoutUser() {
+            if(confirm("Are you sure you want to log out and switch users?")) {
+                currentRole = null; currentUser = null; document.body.classList.remove('is-admin'); document.getElementById('loginGate').classList.remove('hidden');
+                document.getElementById('userInput').value = ''; document.getElementById('passInput').value = ''; document.getElementById('loginError').innerText = ''; 
+                document.getElementById('overlay').style.display = 'none'; document.getElementById('sidebar').classList.remove('open');
+            }
+        }
+        async function connectNewDevice() { const url = prompt("Please paste the Google Apps Script Web App URL to connect this device:"); if(!url) return; db.webhookUrl = url.trim(); save(); await syncFromCloud(true); }
+        function unlockSystem(isAdmin) {
+            document.getElementById('loginGate').classList.add('hidden');
+            if(isAdmin) {
+                document.body.classList.add('is-admin'); document.getElementById('roleBadge').innerHTML = '<i data-lucide="shield-check" style="width:14px;height:14px;vertical-align:middle;"></i> Treasurer Access';
+                document.getElementById('webhookUrl').value = db.webhookUrl || ''; if(db.webhookUrl) pushSystemDataToCloud(); checkAutoBackup();
+            } else { document.body.classList.remove('is-admin'); document.getElementById('roleBadge').innerHTML = '<i data-lucide="eye" style="width:14px;height:14px;vertical-align:middle;"></i> Read-Only Access'; }
+            updateLastSyncUI(); checkSundayReminder(); refreshOv(); refreshIcons();
+        }
+        function checkAutoBackup() { const today = new Date(); if (today.getDay() === 0) { const dateStr = fDate(today); if (db.lastAutoBackup !== dateStr) { downloadBackup(true); db.lastAutoBackup = dateStr; save(); logAction('SYSTEM', 'Automatic Sunday JSON Backup Executed.'); } } }
+        function updateLastSyncUI() { const el = document.getElementById('lastSyncDisplay'); if(el) el.innerText = db.lastSync ? "Last synced: " + db.lastSync : "Not synced yet"; }
+        function checkSundayReminder() { if (new Date().getDay() === 0 && currentRole === 'admin') { document.getElementById('sundayReminder').style.display = 'block'; document.getElementById('sundayReminder').innerHTML = "<i data-lucide='bell'></i> Sunday Reminder: Don't forget to log today's offerings and tithes!"; } else { document.getElementById('sundayReminder').style.display = 'none'; } }
+        function getFundBalance(fundName) { let bal = 0; db.records.forEach(r => { let f = r.fund || 'General Fund'; if(f === fundName) { if(r.type === 'Income') bal += r.amount; else bal -= r.amount; } }); return bal; }
+
+        function saveWebhook() { db.webhookUrl = document.getElementById('webhookUrl').value.trim(); save(); pushSystemDataToCloud(); alert("Cloud URL Saved & System Data Pushed!"); }
+        async function syncToCloud(recordData) { if(!db.webhookUrl) return; try { await fetch(db.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(recordData) }); } catch (e) {} }
+        async function syncEditToCloud(updatedRecord) { if(!db.webhookUrl) return; try { await fetch(db.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: "editRecord", ...updatedRecord }) }); } catch(e){} }
+        async function syncDeleteToCloud(id) { if(!db.webhookUrl) return; try { await fetch(db.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: "deleteRecord", id: id }) }); } catch(e){} }
+        async function pushSystemDataToCloud() {
+            if(!db.webhookUrl || currentRole !== 'admin') return;
+            const status = document.getElementById('cloudUploadStatus'); status.style.display = 'block';
+            const payload = { action: "updateSystem", systemData: { accounts: db.accounts, members: db.members, projects: db.projects, cats: db.cats, budgets: db.budgets, funds: db.funds } };
+            try { await fetch(db.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) }); db.lastSync = new Date().toLocaleString(); save(); updateLastSyncUI(); } catch (e) {}
+            setTimeout(() => status.style.display = 'none', 2000);
+        }
+        function forcePushSystem() { pushSystemDataToCloud().then(() => { alert("Success! Master settings forcefully pushed to Cloud."); logAction('SYSTEM', 'Force pushed settings to cloud.'); }); }
+        async function syncFromCloud(isInitialSetup) {
+            if(!db.webhookUrl) return alert("Please save your Cloud URL in the Admin tab first.");
+            const btn = document.getElementById('syncStatusBtn'); if(btn) { btn.innerHTML = "<i data-lucide='loader' class='lucide-spin'></i> Syncing data..."; btn.style.opacity = "0.7"; refreshIcons(); }
+            try {
+                const cacheBusterUrl = db.webhookUrl + (db.webhookUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+                const response = await fetch(cacheBusterUrl); const result = await response.json();
+                if(result.status === "success" && result.data) {
+                    const newRecords = result.data.records || []; if(newRecords.length > 0) db.records = newRecords;
+                    if(result.data.system) { db.accounts = result.data.system.accounts || db.accounts; db.members = result.data.system.members || db.members; db.projects = result.data.system.projects || db.projects; db.cats = result.data.system.cats || db.cats; db.budgets = result.data.system.budgets || db.budgets || {}; db.funds = result.data.system.funds || db.funds || ['General Fund']; }
+                    db.lastSync = new Date().toLocaleString(); save(); logAction('SYSTEM', 'Pulled latest data from cloud.');
+                    if(isInitialSetup) { alert("Device Connected! Data loaded. Please Sign In."); location.reload(); return; }
+                    updateLastSyncUI(); refreshOv(); if(currentRole === 'admin') renderHistoryLedger();
+                }
+            } catch(e) { alert("Error connecting to cloud."); }
+            if(btn) { btn.innerHTML = "<i data-lucide='cloud-download'></i> Pull latest data from Cloud"; btn.style.opacity = "1"; refreshIcons(); }
+        }
+
+        // --- DRILL DOWN ENGINE ---
+        function openDrillDown(title, records) {
+            if(!records || records.length === 0) return alert("No exact transactions match this selection.");
+            let html = records.map(r => `
+                <div class="item-row fade-up" style="flex-direction:column; align-items:flex-start;">
+                    <div style="display:flex; justify-content:space-between; width:100%;">
+                        <div><strong>${fDate(r.date)}</strong> <span style="font-size:0.8rem; color:var(--text-light)">${r.cat} (${r.fund || 'General'})</span></div>
+                        <span style="color:${r.type==='Income'?'var(--success)':'var(--danger)'}; font-weight:800">₱${r.amount.toLocaleString()}</span>
+                    </div>
+                    ${r.note || r.member ? `<div style="font-size:0.75rem; color:var(--text-light); margin-top:4px;">${r.member||''} ${r.note||''}</div>` : ''}
+                </div>`).join('');
+            document.getElementById('drillDownContent').innerHTML = html; document.getElementById('drillDownTitle').innerText = title; document.getElementById('drillDownModal').style.display = 'flex';
+        }
+        function openStatDrillDown(type) {
+            const now = new Date(); const currYr = now.getFullYear(); const currMo = now.getMonth();
+            const filtered = db.records.filter(r => r.type === type && r.cat !== 'Fund Transfer' && new Date(r.date).getFullYear() === currYr && new Date(r.date).getMonth() === currMo);
+            openDrillDown(`This Month's ${type}`, filtered);
+        }
+        function openChartDrillDown(type) {
+            const range = ovP.selectedDates; if(range.length < 2) return;
+            const start = range[0].setHours(0,0,0,0); const end = range[1].setHours(23,59,59,999);
+            const filtered = db.records.filter(r => r.type === type && new Date(r.date).getTime() >= start && new Date(r.date).getTime() <= end && r.cat !== 'Fund Transfer');
+            openDrillDown(`Filtered ${type} Overview`, filtered);
+        }
+
+        // --- SELECTIVE RESTORE CENTER ---
+        function deleteItem(type, indexOrId) {
+            if(!confirm(`Move this ${type} to the Restore Center?`)) return;
+            if(type === 'transaction') { const idx = db.records.findIndex(r => r.id == indexOrId); const deleted = db.records.splice(idx, 1)[0]; db.trash.push({ type: 'Transaction', data: deleted, deletedAt: new Date() }); logAction('TRANSACTION', `Deleted TX ID: ${indexOrId}`); syncDeleteToCloud(indexOrId);
+            } else if (type === 'member') { const deleted = db.members.splice(indexOrId, 1)[0]; db.trash.push({ type: 'Member', data: deleted, deletedAt: new Date() }); logAction('CRM', `Deleted member: ${deleted}`);
+            } else if (type === 'category') { const cType = document.getElementById('catMode').value; const deleted = db.cats[cType].splice(indexOrId, 1)[0]; db.trash.push({ type: 'Category', catType: cType, data: deleted, deletedAt: new Date() }); logAction('CATEGORY', `Deleted ${cType} category: ${deleted}`);
+            } else if (type === 'fund') { const deleted = db.funds.splice(indexOrId, 1)[0]; db.trash.push({ type: 'Fund', data: deleted, deletedAt: new Date() }); logAction('FUNDS', `Deleted fund: ${deleted}`);
+            } else if (type === 'project') { const deleted = db.projects.splice(indexOrId, 1)[0]; db.trash.push({ type: 'Project', data: deleted, deletedAt: new Date() }); logAction('PROJECTS', `Deleted project: ${deleted.name}`); }
+            save(); pushSystemDataToCloud(); refreshOv();
+            if(type === 'transaction') renderHistoryLedger(); if(type === 'member') renderMembers(); if(type === 'category') renderCats(); if(type === 'fund') renderFundsUI(); if(type === 'project') renderProjects();
+        }
+        function openRestoreCenter() {
+            const list = document.getElementById('restoreList');
+            list.innerHTML = db.trash.slice(-50).reverse().map((item, reverseIdx) => {
+                const actualIdx = db.trash.length - 1 - reverseIdx; let displayStr = "";
+                if(item.type === 'Transaction') displayStr = `<span style="color:${item.data.type==='Income'?'var(--success)':'var(--danger)'}">₱${item.data.amount}</span> • ${item.data.cat}`;
+                else if(item.type === 'Member' || item.type === 'Fund') displayStr = item.data; else if(item.type === 'Project') displayStr = item.data.name; else if(item.type === 'Category') displayStr = `${item.data} (${item.catType})`;
+                return `<div class="item-row" style="background:var(--card); font-size: 0.85rem;"><div><span class="trash-badge">${item.type}</span><div style="font-weight:700; margin-top:5px; color:var(--text);">${displayStr}</div></div><button class="btn btn-restore" style="width:auto; cursor:pointer; border:none;" onclick="restoreItem(${actualIdx})">Restore</button></div>`;
+            }).join('') || lottieEmptyState;
+            document.getElementById('restoreModal').style.display = 'flex';
+        }
+        function restoreItem(idx) {
+            const item = db.trash[idx];
+            if(item.type === 'Transaction') { db.records.push(item.data); syncToCloud(item.data); } else if(item.type === 'Member') db.members.push(item.data); else if(item.type === 'Category') db.cats[item.catType].push(item.data); else if(item.type === 'Fund') db.funds.push(item.data); else if(item.type === 'Project') db.projects.push(item.data);
+            db.trash.splice(idx, 1); save(); pushSystemDataToCloud(); refreshOv(); renderHistoryLedger(); renderMembers(); renderCats(); renderFundsUI(); renderProjects(); openRestoreCenter();
+        }
+
+        // --- DASHBOARD ANALYTICS ---
+        function refreshOv() {
+            let allInc = 0; let allExp = 0; let tmInc = 0; let tmExp = 0; const now = new Date(); const currYr = now.getFullYear(); const currMo = now.getMonth(); let fundBals = {}; db.funds.forEach(f => fundBals[f] = 0);
+            db.records.forEach(r => {
+                const isTransfer = r.cat === 'Fund Transfer';
+                if(!isTransfer) {
+                    if(r.type === 'Income') allInc += r.amount; else allExp += r.amount;
+                    const d = new Date(r.date); if(d.getFullYear() === currYr && d.getMonth() === currMo) { if(r.type === 'Income') tmInc += r.amount; else tmExp += r.amount; }
+                }
+                let f = r.fund || 'General Fund'; if(!fundBals[f]) fundBals[f] = 0;
+                if(r.type === 'Income') fundBals[f] += r.amount; else fundBals[f] -= r.amount;
+            });
+            document.getElementById('total-bal').innerText = '₱' + (allInc - allExp).toLocaleString(undefined, {minimumFractionDigits:2});
+            document.getElementById('tm-inc').innerText = '₱' + tmInc.toLocaleString(); document.getElementById('tm-exp').innerText = '₱' + tmExp.toLocaleString();
+            document.getElementById('fundBreakdown').innerHTML = Object.keys(fundBals).map(f => `<div style="display:flex;justify-content:space-between;font-size:0.85rem;border-top:1px solid rgba(255,255,255,0.1);padding-top:8px;margin-top:8px;"><span>${f}</span><strong>₱${fundBals[f].toLocaleString(undefined, {minimumFractionDigits:2})}</strong></div>`).join('');
+
+            const range = ovP.selectedDates; if(range.length < 2) return;
+            const start = range[0].setHours(0,0,0,0); const end = range[1].setHours(23,59,59,999);
+            const filtered = db.records.filter(r => { const d = new Date(r.date).getTime(); return d >= start && d <= end && r.cat !== 'Fund Transfer'; });
+            const inc = filtered.filter(r => r.type === 'Income').reduce((s,r) => s+r.amount, 0); const exp = filtered.filter(r => r.type === 'Expense').reduce((s,r) => s+r.amount, 0);
+            document.getElementById('ov-inc').innerText = '₱' + inc.toLocaleString(); document.getElementById('ov-exp').innerText = '₱' + exp.toLocaleString();
+
+            currentIncCats = {}; currentExpCats = {};
+            filtered.forEach(r => { if(r.type === 'Income') currentIncCats[r.cat] = (currentIncCats[r.cat] || 0) + r.amount; else currentExpCats[r.cat] = (currentExpCats[r.cat] || 0) + r.amount; });
+            const topIncArr = Object.entries(currentIncCats).sort((a,b) => b[1]-a[1]).slice(0,5); const topExpArr = Object.entries(currentExpCats).sort((a,b) => b[1]-a[1]).slice(0,5);
+            document.getElementById('top5IncContainer').innerHTML = topIncArr.map((arr, i) => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(0,0,0,0.05);"><span>${i+1}. ${arr[0]}</span><strong>₱${arr[1].toLocaleString()}</strong></div>`).join('') || lottieEmptyState;
+            document.getElementById('top5ExpContainer').innerHTML = topExpArr.map((arr, i) => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(0,0,0,0.05);"><span>${i+1}. ${arr[0]}</span><strong>₱${arr[1].toLocaleString()}</strong></div>`).join('') || lottieEmptyState;
+
+            const ctx = document.getElementById('ovChart').getContext('2d'); if(ovChart) ovChart.destroy();
+            ovChart = new Chart(ctx, { type: 'doughnut', data: { labels: ['Total Income', 'Total Expense'], datasets: [{ data: [inc, exp], backgroundColor: ['#10b981', '#f43f5e'], borderWidth: 0 }] }, options: { cutout: '75%', plugins: { legend: { position: 'bottom', labels: { font: { family: 'Plus Jakarta Sans', weight: 'bold' } } } }, onClick: (evt, active) => { if(active.length > 0) openChartDrillDown(active[0].index === 0 ? 'Income' : 'Expense'); } } });
+            renderPieChart(); renderFundraisingGoals(); renderTrendChart(); renderBudgets(); refreshIcons();
+        }
+        function renderPieChart() {
+            const type = document.getElementById('pieSelector').value; const ctx = document.getElementById('catPieChart').getContext('2d'); if(catPieChart) catPieChart.destroy();
+            const dataObj = type === 'Income' ? currentIncCats : currentExpCats; const bgColors = type === 'Income' ? ['#10b981', '#34d399', '#a7f3d0', '#059669', '#065f46'] : ['#f43f5e', '#fb7185', '#fecdd3', '#e11d48', '#be123c'];
+            catPieChart = new Chart(ctx, { type: 'pie', data: { labels: Object.keys(dataObj).length > 0 ? Object.keys(dataObj) : ['No Data'], datasets: [{ data: Object.keys(dataObj).length > 0 ? Object.values(dataObj) : [1], backgroundColor: Object.keys(dataObj).length > 0 ? bgColors : ['#e2e8f0'], borderWidth: 0 }] }, options: { plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font:{family: 'Plus Jakarta Sans', size:11} } }, tooltip: { enabled: Object.keys(dataObj).length > 0 } }, onClick: (evt, active) => { if(active.length > 0 && Object.keys(dataObj).length > 0) { const catName = Object.keys(dataObj)[active[0].index]; const range = ovP.selectedDates; const start = range[0].setHours(0,0,0,0); const end = range[1].setHours(23,59,59,999); const filtered = db.records.filter(r => r.type === type && r.cat === catName && new Date(r.date).getTime() >= start && new Date(r.date).getTime() <= end); openDrillDown(catName, filtered); } } } });
+        }
+        function renderBudgets() {
+            let html = ''; const currYear = new Date().getFullYear(); const currMo = new Date().getMonth(); let hasBudgets = false;
+            Object.keys(db.budgets).forEach(cat => {
+                hasBudgets = true; const budget = db.budgets[cat];
+                const spent = db.records.filter(r => r.type === 'Expense' && r.cat === cat && r.cat !== 'Fund Transfer' && new Date(r.date).getFullYear() === currYear && new Date(r.date).getMonth() === currMo).reduce((s,r) => s+r.amount, 0);
+                const pct = Math.min(100, (spent / budget) * 100); let color = 'var(--success)'; if(pct > 75) color = '#f59e0b'; if(pct >= 100) color = 'var(--danger)';
+                html += `<div style="margin-bottom:10px;"><div style="display:flex; justify-content:space-between; font-size:0.8rem; font-weight:700; margin-bottom:4px;"><span>${cat}</span><span>₱${spent.toLocaleString()} / ₱${budget.toLocaleString()}</span></div><div class="progress-container"><div class="progress-bar" style="width:${pct}%; background:${color}"></div></div></div>`;
+            });
+            const bc = document.getElementById('budgetsCard'); if(hasBudgets) { bc.style.display = 'block'; document.getElementById('budgetsContainer').innerHTML = html; } else { bc.style.display = 'none'; }
+        }
+
+        // --- ENTRY ---
+        function initEntry() {
+            const type = document.getElementById('eType').value; const catSel = document.getElementById('eCat'); 
+            let opts = db.cats[type].map(c => `<option value="${c}">${c}</option>`); 
+            if(type === 'Income') { opts.unshift('<option value="Tithes">Tithes</option>'); opts.push('<option value="Project Breakdown Inflow">Project Inflow</option>'); } 
+            if(type === 'Expense') opts.push('<option value="Project Breakdown Outflow">Project Outflow</option>'); 
+            catSel.innerHTML = opts.join(''); catSel.selectedIndex = 0; 
+            document.getElementById('eMember').innerHTML = db.members.map(m => `<option value="${m}">${m}</option>`).join(''); 
+            document.getElementById('eProject').innerHTML = db.projects.map(p => `<option value="${p.id}">${p.name}</option>`).join(''); 
+            document.getElementById('eDate').valueAsDate = new Date(); checkSpecialInput(); 
+        }
+        function checkSpecialInput() { const cat = document.getElementById('eCat').value || ''; document.getElementById('memDiv').classList.toggle('hidden', cat !== 'Tithes'); document.getElementById('projDiv').classList.toggle('hidden', !cat.includes('Project Breakdown')); }
+        function calcDenom() {
+            const d1k = parseInt(document.getElementById('d1000').value) || 0; const d500 = parseInt(document.getElementById('d500').value) || 0; const d200 = parseInt(document.getElementById('d200').value) || 0; const d100 = parseInt(document.getElementById('d100').value) || 0; const d50 = parseInt(document.getElementById('d50').value) || 0; const d20 = parseInt(document.getElementById('d20').value) || 0; const coins = parseFloat(document.getElementById('dCoins').value) || 0;
+            const total = (d1k * 1000) + (d500 * 500) + (d200 * 200) + (d100 * 100) + (d50 * 50) + (d20 * 20) + coins;
+            document.getElementById('denomTotalDisplay').innerText = '₱' + total.toLocaleString(undefined, {minimumFractionDigits:2}); return total;
+        }
+        function applyDenom() { document.getElementById('eAmount').value = calcDenom(); document.getElementById('denomModal').style.display='none'; }
+
+        // CONFETTI CHECKER
+        function checkProjectGoalCompletion(projectId, addedAmount) {
+            const p = db.projects.find(x => x.id == projectId); if(!p || p.target <= 0) return;
+            const pRecords = db.records.filter(r => r.project == p.id && r.type === 'Income' && r.cat !== 'Fund Transfer');
+            const totalNow = pRecords.reduce((s,r) => s+r.amount, 0); const totalBefore = totalNow - addedAmount;
+            if (totalBefore < p.target && totalNow >= p.target) {
+                confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 }, colors: ['#0ea5e9', '#10b981', '#f59e0b', '#ffffff'] });
+            }
+        }
+
+        async function submitEntry() { 
+            const btn = document.getElementById('submitEntryBtn'); const amt = parseFloat(document.getElementById('eAmount').value); const dateVal = document.getElementById('eDate').value;
+            if(!amt || !dateVal) return alert("Please fill Amount & Date."); 
+            const type = document.getElementById('eType').value; const fund = 'General Fund';
+            if(type === 'Expense') { const currentBal = getFundBalance(fund); if(amt > currentBal) return alert(`⚠️ Cannot proceed. The ${fund} only has ₱${currentBal.toLocaleString(undefined, {minimumFractionDigits:2})}.`); }
+            btn.innerHTML = "<i data-lucide='loader' class='lucide-spin'></i> Saving..."; refreshIcons(); btn.disabled = true;
+
+            const cat = document.getElementById('eCat').value || ''; 
+            const newRecord = { id: Date.now(), type: type, cat, member: (cat === 'Tithes') ? document.getElementById('eMember').value : null, project: (cat.includes('Project Breakdown')) ? document.getElementById('eProject').value : null, fund: fund, tag: document.getElementById('eTag').value.trim(), amount: amt, date: dateVal, note: document.getElementById('eNote').value, createdBy: currentUser }; 
+            
+            db.records.push(newRecord); save(); logAction('TRANSACTION', `Recorded ${type}: ₱${amt} to ${cat}`);
+            if (newRecord.project && type === 'Income') checkProjectGoalCompletion(newRecord.project, amt);
+
+            document.getElementById('eAmount').value = ''; document.getElementById('eNote').value = ''; document.getElementById('eTag').value = ''; document.getElementById('eType').value = 'Income'; initEntry(); 
+            if(db.webhookUrl) syncToCloud(newRecord); 
+            btn.style.background = "var(--success)"; btn.innerHTML = "<i data-lucide='check-circle'></i> Saved Successfully!"; refreshIcons(); setTimeout(() => { btn.style.background = "linear-gradient(135deg, var(--win-blue), var(--win-blue-dark))"; btn.innerHTML = "<i data-lucide='save'></i> Save to Ledger"; refreshIcons(); btn.disabled = false; }, 2000);
+        }
+
+        // --- ACTIVITIES & GOALS ---
+        function addProject() { const n = document.getElementById('pName').value.trim(); const t = parseFloat(document.getElementById('pTarget').value) || 0; if(n) { db.projects.push({id: Date.now(), name: n, target: t}); save(); logAction('PROJECTS', `Created project: ${n}`); pushSystemDataToCloud(); renderProjects(); document.getElementById('pName').value = ''; document.getElementById('pTarget').value = ''; } }
+        function renderProjects() { 
+            document.getElementById('projectList').innerHTML = db.projects.map((p, i) => { 
+                const pRecords = db.records.filter(r => r.project == p.id && r.type === 'Income' && r.cat !== 'Fund Transfer'); 
+                const currentAmount = pRecords.reduce((s,r) => s+r.amount, 0); 
+                let completionText = ''; let meterIcon = '<i data-lucide="circle"></i>';
+                if(p.target > 0) { 
+                    const pct = (currentAmount / p.target) * 100;
+                    if(pct >= 100) meterIcon = '<i data-lucide="check-circle" style="color:var(--success)"></i>'; else if(pct >= 50) meterIcon = '<i data-lucide="alert-circle" style="color:#f59e0b"></i>'; else meterIcon = '<i data-lucide="target" style="color:var(--danger)"></i>';
+                    if(currentAmount >= p.target) completionText = `<br><span class="badge badge-success" style="margin-top:5px; display:inline-flex;">COMPLETED</span>`; else completionText = `<br><small style="color:var(--text-light)">Raised: ₱${currentAmount.toLocaleString()} / ₱${Number(p.target).toLocaleString()}</small>`; 
+                } 
+                return `<div class="grid-col card fade-up" style="border-left: 4px solid var(--win-blue);">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div style="display:flex; align-items:center; gap:8px;">${meterIcon} <div><strong>${p.name}</strong>${completionText}</div></div>
+                        ${currentRole === 'admin' ? `<button onclick="deleteItem('project', ${i})" style="color:var(--danger);border:none;background:none;font-weight:800;cursor:pointer;"><i data-lucide="trash-2"></i></button>` : ''}
+                    </div>
+                </div>`; 
+            }).join('') || lottieEmptyState; refreshIcons();
+        }
+        function renderFundraisingGoals() { 
+            let goalsHTML = ''; let hasGoals = false; 
+            (db.projects || []).forEach(p => { 
+                if(p.target && p.target > 0) { 
+                    hasGoals = true; 
+                    const pRecords = db.records.filter(r => r.project == p.id && r.type === 'Income' && r.cat !== 'Fund Transfer'); 
+                    const currentAmount = pRecords.reduce((s,r) => s+r.amount, 0); 
+                    let pct = Math.min(100, (currentAmount / p.target) * 100).toFixed(1); 
+                    let meterIcon = '<i data-lucide="target" style="color:var(--danger)"></i>'; if(pct >= 50) meterIcon = '<i data-lucide="alert-circle" style="color:#f59e0b"></i>'; if(pct >= 100) meterIcon = '<i data-lucide="check-circle" style="color:var(--success)"></i>';
+                    let statusBadge = ''; let barColor = 'var(--win-blue)'; 
+                    if(currentAmount >= p.target) { statusBadge = `<span class="badge badge-success">COMPLETED!</span>`; barColor = 'var(--success)'; } else { statusBadge = `<span style="font-size:0.75rem; color:var(--text-light)">₱${(p.target - currentAmount).toLocaleString()} needed</span>`; } 
+                    let lastAdded = ''; if(pRecords.length > 0) { const latest = pRecords[pRecords.length - 1]; if(latest.member) lastAdded = `<div style="font-size:0.7rem; color:var(--text-light); margin-top:6px; font-style:italic;">Latest: ₱${latest.amount.toLocaleString()} added by ${latest.member}</div>`; } 
+                    goalsHTML += `<div style="margin-bottom:15px; background:var(--bg); padding:15px; border-radius:18px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; font-weight:800; margin-bottom:5px;">
+                            <span style="display:flex; align-items:center; gap:6px;">${meterIcon} ${p.name}</span>${statusBadge}
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:6px;"><span style="color:var(--win-blue); font-weight:700;">₱${currentAmount.toLocaleString()} raised</span><span style="color:var(--text-light)">Goal: ₱${Number(p.target).toLocaleString()}</span></div>
+                        <div class="progress-container"><div class="progress-bar" style="width: ${pct}%; background: ${barColor};"></div></div>${lastAdded}
+                    </div>`; 
+                } 
+            }); 
+            document.getElementById('goalsCard').style.display = hasGoals ? 'block' : 'none'; if(hasGoals) document.getElementById('goalsContainer').innerHTML = goalsHTML; 
+        }
+
+        // --- HISTORY & LEDGER ---
+        function renderHistoryLedger() { 
+            const searchTerm = (document.getElementById('ledgerSearch').value || '').toLowerCase(); let filteredRecords = db.records;
+            if (searchTerm) { filteredRecords = filteredRecords.filter(r => (r.cat && r.cat.toLowerCase().includes(searchTerm)) || (r.date && r.date.includes(searchTerm)) || (r.member && r.member.toLowerCase().includes(searchTerm)) || (r.note && r.note.toLowerCase().includes(searchTerm)) || (r.tag && r.tag.toLowerCase().includes(searchTerm)) || (r.fund && r.fund.toLowerCase().includes(searchTerm))); }
+            document.getElementById('historyLedger').innerHTML = filteredRecords.slice(-100).reverse().map((r) => `
+                <div class="item-row fade-up" style="flex-direction:column; align-items:flex-start;">
+                    <div style="display:flex; justify-content:space-between; width:100%;">
+                        <div><strong>${fDate(r.date)}</strong> <span style="font-size:0.8rem; color:var(--text-light)">${r.cat} (${r.fund || 'General'})</span></div>
+                        <span style="color:${r.type==='Income'?'var(--success)':'var(--danger)'}; font-weight:800">₱${r.amount.toLocaleString()}</span>
+                    </div>
+                    <div style="font-size:0.75rem; color:var(--text-light)">${r.member || r.note || ''} ${r.tag ? `[Ref: ${r.tag}]` : ''} <span style="opacity:0.6; font-style:italic;">(by: ${r.createdBy || 'admin'})</span></div>
+                    <div style="display:flex; gap:12px; margin-top:8px;">
+                        <button onclick="viewTransaction('${r.id}')" style="font-size:0.7rem; color:var(--success); border:none; background:none; font-weight:bold; cursor:pointer; display:flex; align-items:center; gap:4px;"><i data-lucide="eye" style="width:14px;height:14px;"></i> View</button>
+                        ${r.type === 'Income' ? `<button onclick="generateReceipt('${r.id}')" style="font-size:0.7rem; color:var(--text); border:none; background:none; font-weight:bold; cursor:pointer; display:flex; align-items:center; gap:4px;"><i data-lucide="printer" style="width:14px;height:14px;"></i> Print</button>` : ''}
+                        <button onclick="editTransaction('${r.id}')" style="font-size:0.7rem; color:var(--win-blue); border:none; background:none; font-weight:bold; cursor:pointer; display:flex; align-items:center; gap:4px;"><i data-lucide="edit" style="width:14px;height:14px;"></i> Edit</button>
+                        <button onclick="deleteItem('transaction', ${r.id})" style="font-size:0.7rem; color:var(--danger); border:none; background:none; font-weight:bold; cursor:pointer; display:flex; align-items:center; gap:4px;"><i data-lucide="trash-2" style="width:14px;height:14px;"></i> Delete</button>
+                    </div>
+                </div>`).join('') || lottieEmptyState; refreshIcons();
+        }
+        function editTransaction(id) { const t = db.records.find(r => r.id == id); const amt = prompt("Edit amount for " + t.cat, t.amount); if(amt) { t.amount = parseFloat(amt); const date = prompt("Edit date (YYYY-MM-DD)", fDate(t.date)); if(date) t.date = date; save(); logAction('TRANSACTION', `Edited TX ID: ${id}`); renderHistoryLedger(); refreshOv(); syncEditToCloud(t); } }
+        function viewTransaction(id) {
+            const t = db.records.find(r => r.id == id); if(!t) return;
+            const content = `
+                <div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>ID:</strong> #${t.id}</div>
+                <div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Date:</strong> ${fDate(t.date)}</div>
+                <div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Type:</strong> ${t.type}</div>
+                <div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Category:</strong> ${t.cat}</div>
+                <div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Fund:</strong> ${t.fund || 'General Fund'}</div>
+                <div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Amount:</strong> <span style="color:${t.type==='Income'?'var(--success)':'var(--danger)'}; font-weight:900; font-size:1.2rem;">₱${t.amount.toLocaleString(undefined,{minimumFractionDigits:2})}</span></div>
+                ${t.member ? `<div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Member:</strong> ${t.member}</div>` : ''}
+                ${t.tag ? `<div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Ref Tag:</strong> ${t.tag}</div>` : ''}
+                ${t.note ? `<div style="border-bottom:1px solid rgba(0,0,0,0.1); padding-bottom:8px; margin-bottom:8px;"><strong>Note:</strong> ${t.note}</div>` : ''}
+                <div style="font-size:0.8rem; color:var(--text-light); margin-top:10px;">Created By: ${t.createdBy || 'Admin'}</div>
+            `; document.getElementById('txDetailContent').innerHTML = content; document.getElementById('txModal').style.display = 'flex';
+        }
+
+        // --- CRM & AUDIT ---
+        function renderAuditLog() {
+            let filter = document.getElementById('auditMonthFilter').value; let logs = db.audit;
+            if(filter) { logs = logs.filter(l => { const d = new Date(l.date); const mo = (d.getMonth()+1).toString().padStart(2, '0'); return `${d.getFullYear()}-${mo}` === filter; }); }
+            document.getElementById('auditLogContainer').innerHTML = logs.map(l => { const d = new Date(l.date); const time = d.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}); return `<div class="item-row fade-up" style="flex-direction:column; align-items:flex-start;"><div style="display:flex; justify-content:space-between; width:100%;"><strong>${l.action}</strong><span style="font-size:0.75rem; color:var(--text-light);">${fDate(l.date)} ${time}</span></div><div style="font-size:0.8rem; color:var(--text); margin-top:4px;">${l.details}</div><div style="font-size:0.7rem; color:var(--win-blue); font-weight:bold; margin-top:4px;">User: ${l.user}</div></div>`; }).join('') || lottieEmptyState;
+        }
+        function openMemberProfile(name) { const mRecords = db.records.filter(r => r.member === name && r.type === 'Income' && r.cat !== 'Fund Transfer'); const total = mRecords.reduce((s, r) => s + r.amount, 0); const yr = new Date().getFullYear(); const ytd = mRecords.filter(r => new Date(r.date).getFullYear() === yr).reduce((s,r) => s + r.amount, 0); const recent = mRecords.slice(-5).reverse().map(r => `<div class="item-row"><span>${fDate(r.date)} <br><small style="color:var(--text-light)">${r.cat}</small></span><div style="display:flex;align-items:center;gap:10px;"><strong style="color:var(--success)">₱${r.amount.toLocaleString()}</strong><button onclick="generateReceipt(${r.id})" style="background:var(--win-blue); color:white; border:none; padding:4px 8px; border-radius:6px; font-size:0.7rem; cursor:pointer;"><i data-lucide="printer" style="width:12px;height:12px;"></i></button></div></div>`).join('') || '<p style="color:var(--text-light); font-size:0.8rem; text-align:center;">No recent contributions.</p>'; document.getElementById('mProfileName').innerText = name; document.getElementById('mProfileTotal').innerText = '₱' + total.toLocaleString(); document.getElementById('mProfileYTD').innerText = '₱' + ytd.toLocaleString(); document.getElementById('mProfileRecent').innerHTML = recent; document.getElementById('memberModal').style.display = 'flex'; refreshIcons(); }
+        function addMember() { const n = document.getElementById('mName').value.trim(); if(n && !db.members.includes(n)) { db.members.push(n); db.members.sort(); save(); logAction('CRM', `Added member: ${n}`); pushSystemDataToCloud(); renderMembers(); document.getElementById('mName').value = ''; } }
+        function renderMembers() { document.getElementById('memberList').innerHTML = db.members.map((m, i) => `<div class="item-row fade-up" style="padding:15px;"><span style="font-weight:700; cursor:pointer; display:flex; align-items:center; gap:8px;" onclick="openMemberProfile('${m}')"><i data-lucide="user"></i> ${m}</span><div><button onclick="openMemberProfile('${m}')" style="font-size:0.7rem; color:var(--win-blue); border:none; background:none; font-weight:800; cursor:pointer;"><i data-lucide="clock"></i> History</button>${currentRole === 'admin' ? `<button onclick="deleteItem('member', ${i})" style="color:var(--danger); border:none; background:none; margin-left:10px; font-weight:800; cursor:pointer;"><i data-lucide="trash-2"></i></button>` : ''}</div></div>`).join('') || lottieEmptyState; refreshIcons(); }
+
+        // --- NAVIGATION & TABS ---
+        function toggleMenu() { document.getElementById('sidebar').classList.toggle('open'); document.getElementById('overlay').style.display = document.getElementById('sidebar').classList.contains('open') ? 'block' : 'none'; if(document.getElementById('sidebar').classList.contains('open')) renderProjectReportsMenu(); }
+        function showTab(id) { document.querySelectorAll('.page').forEach(p => p.classList.add('hidden')); document.getElementById(id).classList.remove('hidden'); document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active')); if(event && event.currentTarget.className.includes('nav-item')) event.currentTarget.classList.add('active'); if(id === 'overview') refreshOv(); if(id === 'entry') initEntry(); if(id === 'projectsPage') renderProjects(); if(id === 'membersPage') renderMembers(); if(id === 'fundsPage') renderFundsUI(); if(id === 'auditPage') { document.getElementById('auditMonthFilter').value = `${new Date().getFullYear()}-${(new Date().getMonth()+1).toString().padStart(2,'0')}`; renderAuditLog(); } if(id === 'detailedReportPage') renderDetailedFundReports(); if(id === 'settings') { renderAccounts(); renderCats(); renderHistoryLedger(); } window.scrollTo(0,0); }
+        function toggleTheme() { document.body.setAttribute('data-theme', document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
+
+        // --- ADMIN & MISC ---
+        function setBudget(cat) { const current = db.budgets[cat] || ''; const b = prompt(`Set budget for ${cat} (Leave blank to remove):`, current); if(b !== null) { const val = parseFloat(b); if(isNaN(val) || b.trim() === '') delete db.budgets[cat]; else db.budgets[cat] = val; save(); logAction('BUDGET', `Set budget for ${cat}`); pushSystemDataToCloud(); renderCats(); refreshOv(); } }
+        function addCat() { const type = document.getElementById('catMode').value; const n = document.getElementById('newCatName').value.trim(); if(n && !db.cats[type].includes(n)) { db.cats[type].push(n); save(); logAction('CATEGORY', `Added ${type} category: ${n}`); pushSystemDataToCloud(); renderCats(); document.getElementById('newCatName').value = ''; } }
+        function renderCats() { const type = document.getElementById('catMode').value; document.getElementById('catList').innerHTML = db.cats[type].map((c, i) => `<div class="item-row fade-up"><span>${c}</span><div style="display:flex; gap:10px;">${type==='Expense' ? `<button onclick="setBudget('${c}')" style="font-size:0.75rem; color:var(--win-blue); border:none; background:none; font-weight:700; cursor:pointer;"><i data-lucide="stop-circle" style="width:16px;height:16px;"></i></button>` : ''}<button onclick="deleteItem('category', ${i})" style="color:var(--danger);border:none;background:none;font-weight:800;cursor:pointer;"><i data-lucide="trash-2" style="width:16px;height:16px;"></i></button></div></div>`).join(''); refreshIcons(); }
+        function addFund() { const n = document.getElementById('newFundName').value.trim(); if(n && !db.funds.includes(n)) { db.funds.push(n); save(); pushSystemDataToCloud(); logAction('FUNDS', `Created new fund: ${n}`); renderFundsUI(); document.getElementById('newFundName').value = ''; } }
+        function renderFundsUI() { document.getElementById('fundList').innerHTML = db.funds.map((f, i) => `<div class="item-row fade-up"><span>${f}</span><div>${(f!=='General Fund' && f!=='Petty Cash')?`<button onclick="deleteItem('fund', ${i})" style="color:var(--danger);border:none;background:none;font-weight:800;cursor:pointer;"><i data-lucide="trash-2"></i></button>`:''}</div></div>`).join(''); const fundOpts = db.funds.map(f => `<option value="${f}">${f}</option>`).join(''); document.getElementById('transferFundSource').innerHTML = fundOpts; document.getElementById('transferFundDest').innerHTML = fundOpts; document.getElementById('transferFundSource').value = 'General Fund'; if(db.funds.length > 1) document.getElementById('transferFundDest').value = db.funds[1]; const trkSel = document.getElementById('trackerFundSel'); const currentSel = trkSel.value; trkSel.innerHTML = db.funds.map(f => `<option value="${f}">${f}</option>`).join(''); if(currentSel && db.funds.includes(currentSel)) trkSel.value = currentSel; else trkSel.value = 'Petty Cash'; renderFundTracker(); refreshIcons(); }
+        function renderFundTracker() { const f = document.getElementById('trackerFundSel').value; if(!f) return; document.getElementById('trackerFundBal').innerText = '₱' + getFundBalance(f).toLocaleString(undefined, {minimumFractionDigits:2}); const fRecs = db.records.filter(r => (r.fund || 'General Fund') === f).slice(-10).reverse(); document.getElementById('trackerFundHistory').innerHTML = fRecs.map(r => `<div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid rgba(0,0,0,0.05);"><div><strong>${fDate(r.date)}</strong> <span style="color:var(--text-light);">${r.cat}</span></div><div style="color:${r.type==='Income'?'var(--success)':'var(--danger)'}; font-weight:bold;">${r.type==='Income'?'+':'-'}₱${r.amount.toLocaleString()}</div></div>`).join('') || '<p style="color:var(--text-light); text-align:center;">No transactions found.</p>'; }
+        function transferFund() { const source = document.getElementById('transferFundSource').value; const dest = document.getElementById('transferFundDest').value; const amt = parseFloat(document.getElementById('transferAmount').value); if(!amt || amt <= 0) return alert("Please enter a valid transfer amount."); if(!source || !dest) return alert("Please select both source and destination funds."); if(source === dest) return alert("Source and Destination funds cannot be the same."); const sourceBal = getFundBalance(source); if(amt > sourceBal) return alert(`⚠️ Cannot proceed. The ${source} only has ₱${sourceBal.toLocaleString(undefined, {minimumFractionDigits:2})}.`); const expRecord = { id: Date.now(), type: 'Expense', cat: 'Fund Transfer', fund: source, amount: amt, date: fDate(new Date()), note: `Transfer to ${dest}`, createdBy: currentUser }; const incRecord = { id: Date.now() + 1, type: 'Income', cat: 'Fund Transfer', fund: dest, amount: amt, date: fDate(new Date()), note: `Transfer from ${source}`, createdBy: currentUser }; db.records.push(expRecord, incRecord); save(); document.getElementById('transferAmount').value = ''; logAction('FUNDS', `Transferred ₱${amt} from ${source} to ${dest}`); if(db.webhookUrl) { syncToCloud(expRecord); setTimeout(() => syncToCloud(incRecord), 500); } alert(`Successfully transferred ₱${amt.toLocaleString()} from ${source} to ${dest}.`); refreshOv(); renderFundsUI(); }
+
+        // --- REPORTS & PDF ---
+        function renderDetailedFundReports() { let html = ''; const today = new Date(); const currYr = today.getFullYear(); const currMo = today.getMonth(); const oneWeekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000); db.funds.forEach(f => { let yrNet = 0, moNet = 0, wkNet = 0; db.records.forEach(r => { if((r.fund || 'General Fund') !== f) return; const d = new Date(r.date); const isInc = r.type === 'Income'; const amt = isInc ? r.amount : -r.amount; if(d.getFullYear() === currYr) { yrNet += amt; if(d.getMonth() === currMo) moNet += amt; } if(d >= oneWeekAgo && d <= today) wkNet += amt; }); html += `<div class="fade-up" style="background:var(--bg); border-radius:16px; padding:15px; margin-bottom:10px;"><div style="font-weight:800; color:var(--win-blue); margin-bottom:10px; font-size:1rem;">${f}</div><div style="display:flex; justify-content:space-between; font-size:0.8rem; text-align:center;"><div><small style="color:var(--text-light)">LAST 7 DAYS</small><br><strong style="color:${wkNet>=0?'var(--success)':'var(--danger)'}">₱${wkNet.toLocaleString()}</strong></div><div><small style="color:var(--text-light)">THIS MONTH</small><br><strong style="color:${moNet>=0?'var(--success)':'var(--danger)'}">₱${moNet.toLocaleString()}</strong></div><div><small style="color:var(--text-light)">THIS YEAR</small><br><strong style="color:${yrNet>=0?'var(--success)':'var(--danger)'}">₱${yrNet.toLocaleString()}</strong></div></div></div>`; }); document.getElementById('detailedFundReportsContainer').innerHTML = html || lottieEmptyState; }
+        function openDetailedReport() { toggleMenu(); showTab('detailedReportPage'); const now = new Date(); const currYear = now.getFullYear(); const currMonth = now.getMonth(); let lastYear = currYear; let lastMonth = currMonth - 1; if(lastMonth < 0) { lastMonth = 11; lastYear = currYear - 1; } let tmInc = 0; let tmExp = 0; let lmInc = 0; let lmExp = 0; const weeklyStats = [{ inc: 0, exp: 0 }, { inc: 0, exp: 0 }, { inc: 0, exp: 0 }, { inc: 0, exp: 0 }]; db.records.forEach(r => { if(r.cat === 'Fund Transfer') return; const d = new Date(r.date); const yr = d.getFullYear(); const mo = d.getMonth(); const dateNum = d.getDate(); const amt = r.amount; if(yr === currYear && mo === currMonth) { if(r.type === 'Income') tmInc += amt; else tmExp += amt; let weekIdx = 0; if(dateNum >= 8 && dateNum <= 14) weekIdx = 1; else if(dateNum >= 15 && dateNum <= 21) weekIdx = 2; else if(dateNum >= 22) weekIdx = 3; if(r.type === 'Income') weeklyStats[weekIdx].inc += amt; else weeklyStats[weekIdx].exp += amt; } if(yr === lastYear && mo === lastMonth) { if(r.type === 'Income') lmInc += amt; else lmExp += amt; } }); document.getElementById('dr-tm-inc').innerText = '₱' + tmInc.toLocaleString(); document.getElementById('dr-tm-exp').innerText = '₱' + tmExp.toLocaleString(); document.getElementById('dr-lm-inc').innerText = '₱' + lmInc.toLocaleString(); document.getElementById('dr-lm-exp').innerText = '₱' + lmExp.toLocaleString(); const weekLabels = ["Days 1-7", "Days 8-14", "Days 15-21", "Days 22+"]; document.getElementById('weeklySnapshotContainer').innerHTML = weeklyStats.map((w, i) => `<div class="item-row fade-up" style="flex-direction:column; align-items:stretch; margin-bottom:10px; border-left: 4px solid var(--win-blue);"><div style="font-weight:800; font-size:0.8rem; margin-bottom:8px; color:var(--text-light)">Week ${i+1} (${weekLabels[i]})</div><div style="display:flex; justify-content:space-between; font-size:0.9rem;"><span style="color:var(--success); font-weight:700;">+ ₱${w.inc.toLocaleString()}</span><span style="color:var(--danger); font-weight:700;">- ₱${w.exp.toLocaleString()}</span></div></div>`).join(''); }
+        function openRep(type) { activeRep = type; toggleMenu(); showTab('reports'); document.getElementById('repTitle').innerText = "Filtered " + type.toUpperCase() + " Report"; document.getElementById('repMemDiv').classList.toggle('hidden', type !== 'tithe'); document.getElementById('repCatDiv').classList.toggle('hidden', type === 'tithe'); document.getElementById('repProjectDiv').classList.add('hidden'); if(type === 'tithe') document.getElementById('rMember').innerHTML = '<option value="ALL">All Members</option>' + db.members.map(m => `<option value="${m}">${m}</option>`).join(''); else document.getElementById('rCat').innerHTML = '<option value="ALL">All Categories</option>' + db.cats[type === 'income' ? 'Income' : 'Expense'].map(c => `<option value="${c}">${c}</option>`).join(''); runRep(); }
+        function handleRepChange() { if(activeRep === 'projectBreakdown') generateProjectBreakdownReport(); else runRep(); }
+        function runRep() { const range = rP.selectedDates; if(range.length < 2) return; const start = range[0].setHours(0,0,0,0); const end = range[1].setHours(23,59,59,999); let data = db.records.filter(r => { const d = new Date(r.date).getTime(); return d >= start && d <= end && r.cat !== 'Fund Transfer'; }); if(activeRep === 'tithe') { const m = document.getElementById('rMember').value; data = data.filter(r => r.cat === 'Tithes' && (m === 'ALL' || r.member === m)); } else { const c = document.getElementById('rCat').value; data = data.filter(r => r.type === (activeRep === 'income' ? 'Income' : 'Expense') && (c === 'ALL' || r.cat === c)); } renderReportOutput(data); }
+        function renderProjectReportsMenu() { document.getElementById('projectReports').innerHTML = db.projects.map(p => `<div class="menu-item" onclick="openProjectReport('${p.id}', '${p.name}')"><i data-lucide="folder"></i> ${p.name}</div>`).join('') || '<div class="menu-item" style="color:var(--text-light); font-size:0.8rem;">No activities</div>'; refreshIcons(); }
+        function openProjectReport(id, name) { activeRep = 'projectBreakdown'; toggleMenu(); showTab('reports'); document.getElementById('repTitle').innerText = name + " Breakdown"; document.getElementById('repMemDiv').classList.add('hidden'); document.getElementById('repCatDiv').classList.add('hidden'); document.getElementById('repProjectDiv').classList.remove('hidden'); document.getElementById('rProjectSel').innerHTML = `<option value="${id}">${name}</option>`; document.getElementById('rProjectCatSel').innerHTML = `<option value="Project Inflow">Inflow (Incomes)</option><option value="Project Outflow">Outflow (Expenses)</option>`; generateProjectBreakdownReport(); }
+        function generateProjectBreakdownReport() { const range = rP.selectedDates; if(range.length < 2) return; const start = range[0].setHours(0,0,0,0); const end = range[1].setHours(23,59,59,999); const projId = document.getElementById('rProjectSel').value; const typeCat = document.getElementById('rProjectCatSel').value; const data = db.records.filter(r => { const d = new Date(r.date).getTime(); return d >= start && d <= end && r.project == projId && r.cat.includes(typeCat) && r.cat !== 'Fund Transfer'; }); renderReportOutput(data); }
+        function renderReportOutput(data) { document.getElementById('repOutput').innerHTML = data.map(r => `<div class="item-row fade-up" style="flex-direction:column; align-items:flex-start;"><div style="display:flex; justify-content:space-between; width:100%;"><strong>${fDate(r.date)}</strong> <span style="color:${r.type === 'Income' ? 'var(--success)' : 'var(--danger)'}">₱${r.amount.toLocaleString()}</span></div><div style="font-size:0.75rem; color:var(--text-light)">${r.member || r.cat} • ${r.note || ''} <span style="opacity:0.6; font-style:italic;">(by: ${r.createdBy || 'admin'})</span></div></div>`).join('') || lottieEmptyState; }
+        function exportExcel() { const range = rP.selectedDates; if(range.length < 2) return; const start = range[0].setHours(0,0,0,0); const end = range[1].setHours(23,59,59,999); const filtered = db.records.filter(r => { const d = new Date(r.date).getTime(); return d >= start && d <= end; }); const formattedData = filtered.map(r => ({ ...r, Date: fDate(r.date), Fund: r.fund || 'General Fund', Tag: r.tag || '' })); const ws = XLSX.utils.json_to_sheet(formattedData); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Report"); XLSX.writeFile(wb, "WIN_Filtered_Report.xlsx"); }
+        function exportFullOverviewExcel() { const range = ovP.selectedDates; let dataToExport = db.records; if (range.length === 2) { const start = range[0].setHours(0,0,0,0); const end = range[1].setHours(23,59,59,999); dataToExport = dataToExport.filter(r => { const d = new Date(r.date).getTime(); return d >= start && d <= end; }); } if (dataToExport.length === 0) return alert("No records found."); const formattedData = dataToExport.map(r => { let pName = 'N/A'; if (r.project) { const p = db.projects.find(proj => proj.id == r.project); if (p) pName = p.name; } return { Date: fDate(r.date), Type: r.type, Category: r.cat, Fund: r.fund || 'General Fund', Tag: r.tag || '', Member: r.member || 'N/A', Activity: pName, Amount: r.amount, Note: r.note || '', EnteredBy: r.createdBy || '' }; }); const ws = XLSX.utils.json_to_sheet(formattedData); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Full Report"); XLSX.writeFile(wb, "WIN_Full_Report.xlsx"); }
+        function downloadBackup(isAuto) { const today = new Date().toISOString().split('T')[0]; const blob = new Blob([JSON.stringify(db)], {type:'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `win_finance_${isAuto?'AUTO_':''}backup_${today}.json`; a.click(); }
+        function restoreBackup(event) { const file = event.target.files[0]; if(!file) return; const reader = new FileReader(); reader.onload = function(e) { try { const imported = JSON.parse(e.target.result); if(imported.records && imported.cats) { db = imported; save(); logAction('SYSTEM', 'Restored system from local backup file.'); alert("Restored Successfully! Reloading..."); location.reload(); } else { alert("Invalid backup."); } } catch(err) { alert("Error reading file."); } }; reader.readAsText(file); }
+        function generateReceipt(id) { const { jsPDF } = window.jspdf; const doc = new jsPDF(); const r = db.records.find(rec => rec.id == id); if(!r) return; doc.setFont("helvetica", "bold"); doc.setFontSize(22); doc.setTextColor(2, 132, 199); doc.text("WIN SAN PEDRO", 105, 20, null, null, "center"); doc.setFontSize(12); doc.setFont("helvetica", "normal"); doc.setTextColor(100, 100, 100); doc.text("Official Contribution Receipt", 105, 28, null, null, "center"); doc.setDrawColor(200, 200, 200); doc.line(20, 35, 190, 35); doc.setTextColor(30, 41, 59); doc.setFontSize(12); doc.text(`Date: ${fDate(r.date)}`, 20, 50); doc.text(`Receipt ID: #${r.id}`, 120, 50); doc.setFont("helvetica", "bold"); doc.text("Received From:", 20, 65); doc.setFont("helvetica", "normal"); doc.text(r.member || "Anonymous", 20, 72); doc.setFont("helvetica", "bold"); doc.text("Amount:", 120, 65); doc.setFontSize(16); doc.setTextColor(16, 185, 129); doc.text(`PHP ${r.amount.toLocaleString(undefined, {minimumFractionDigits:2})}`, 120, 72); doc.setFontSize(12); doc.setTextColor(30, 41, 59); doc.setFont("helvetica", "bold"); doc.text("Category / Designation:", 20, 85); doc.setFont("helvetica", "normal"); doc.text(r.cat, 20, 92); if(r.fund) { doc.setFont("helvetica", "bold"); doc.text("Fund Account:", 120, 85); doc.setFont("helvetica", "normal"); doc.text(r.fund, 120, 92); } if(r.tag) { doc.setFont("helvetica", "bold"); doc.text("Trace / Ref #:", 20, 105); doc.setFont("helvetica", "normal"); doc.text(r.tag, 20, 112); } if(r.note) doc.text(`Note: ${r.note}`, 20, 122); doc.line(20, 135, 190, 135); doc.setFontSize(10); doc.text("Thank you for your generosity and continued support.", 105, 145, null, null, "center"); doc.save(`WIN_Receipt_${r.id}.pdf`); }
+        function renderTrendChart() { const currentYear = new Date().getFullYear(); const monthlyInc = new Array(12).fill(0); const monthlyExp = new Array(12).fill(0); db.records.forEach(r => { if(r.cat === 'Fund Transfer') return; const d = new Date(r.date); if(d.getFullYear() === currentYear) { const month = d.getMonth(); if(r.type === 'Income') monthlyInc[month] += r.amount; if(r.type === 'Expense') monthlyExp[month] += r.amount; } }); const ctxTrend = document.getElementById('trendChart').getContext('2d'); if(trendChart) trendChart.destroy(); trendChart = new Chart(ctxTrend, { type: 'line', data: { labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], datasets: [{ label: 'Income', data: monthlyInc, borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', fill: true, tension: 0.3 }, { label: 'Expense', data: monthlyExp, borderColor: '#f43f5e', backgroundColor: 'transparent', tension: 0.3 }] }, options: { plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: {family: 'Plus Jakarta Sans'} } } }, scales: { y: { beginAtZero: true } } } }); }
+        function createUserAccount() { const role = document.getElementById('newRole').value; const u = document.getElementById('newUsername').value.trim().toLowerCase(); const p = document.getElementById('newPassword').value.trim(); if(!u || p.length < 4) return alert("Username required. Password must be 4+ chars."); if(db.accounts.find(a => a.username === u)) return alert("Username already exists."); db.accounts.push({ username: u, password: p, role: role }); save(); pushSystemDataToCloud(); logAction('ADMIN', `Created new user account: ${u} (${role})`); alert("Account created!"); document.getElementById('newUsername').value = ''; document.getElementById('newPassword').value = ''; renderAccounts(); }
+        function renderAccounts() { document.getElementById('accountList').innerHTML = db.accounts.map((a, i) => `<div class="item-row fade-up"><span><strong>${a.username}</strong> <small style="color:var(--text-light)">(${a.role})</small></span><div style="display:flex; gap:10px;"><button onclick="editAccount(${i})" style="color:var(--win-blue); border:none; background:none; cursor:pointer;"><i data-lucide="edit"></i></button>${a.username !== 'admin' ? `<button onclick="deleteAccount(${i})" style="color:var(--danger); border:none; background:none; cursor:pointer;"><i data-lucide="trash-2"></i></button>` : ''}</div></div>`).join(''); refreshIcons(); }
+        function editAccount(index) { const acc = db.accounts[index]; const newU = prompt("Edit Username:", acc.username); if(!newU) return; const newP = prompt("Edit Password (leave blank to keep current):", acc.password); if(newP !== null) { acc.username = newU.trim().toLowerCase(); if(newP.trim() !== '') acc.password = newP.trim(); save(); pushSystemDataToCloud(); renderAccounts(); logAction('ADMIN', `Edited account: ${acc.username}`); } }
+        function deleteAccount(index) { if(confirm("Delete this account?")) { logAction('ADMIN', `Deleted account: ${db.accounts[index].username}`); db.accounts.splice(index, 1); save(); pushSystemDataToCloud(); renderAccounts(); } }
+    </script>
+</body>
+</html>
